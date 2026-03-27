@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<title>Zenduja v4.2.1 — 5×3 Grid</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; font-family: 'Inter', sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; }
+  #root { width: 100%; max-width: 390px; height: 100dvh; max-height: 870px; }
+  @media (min-width: 420px) { #root { height: auto; aspect-ratio: 9/20; max-height: none; } }
+  @keyframes borderPulse {
+    0%, 100% { box-shadow: 0 0 0 2.5px rgba(220,38,38,0.5), 0 2px 8px rgba(0,0,0,0.04); }
+    50% { box-shadow: 0 0 0 2.5px rgba(220,38,38,0.0), 0 2px 8px rgba(0,0,0,0.04); }
+  }
+  @keyframes borderPulseDark {
+    0%, 100% { box-shadow: 0 0 0 2.5px rgba(248,113,113,0.7), 0 2px 8px rgba(0,0,0,0.2); }
+    50% { box-shadow: 0 0 0 2.5px rgba(248,113,113,0.0), 0 2px 8px rgba(0,0,0,0.2); }
+  }
+  @keyframes timerUrgent {
+    0%, 100% { box-shadow: 0 0 0 2px rgba(220,38,38,0.6); }
+    50% { box-shadow: 0 0 12px 3px rgba(220,38,38,0.3); }
+  }
+  @keyframes timerUrgentDark {
+    0%, 100% { box-shadow: 0 0 0 2px rgba(248,113,113,0.7); }
+    50% { box-shadow: 0 0 12px 3px rgba(248,113,113,0.3); }
+  }
+  @keyframes zendujaGlow {
+    0%, 100% { box-shadow: 0 0 20px rgba(5,150,105,0.4); }
+    50% { box-shadow: 0 0 40px rgba(5,150,105,0.7); }
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script>
+const { useState, useEffect, useCallback, useRef } = React;
+const e = React.createElement;
+
+const SUITS = ["\u2660","\u2665","\u2666","\u2663","\u2605"];
+const RANKS = ["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+const RANK_ORDER = {A:1,"2":2,"3":3,"4":4,"5":5,"6":6,"7":7,"8":8,"9":9,"10":10,J:11,Q:12,K:13};
+const ROWS = 3, COLS = 5, STRAT_DUR = 20;
+const SEED_MIN = 1, SEED_MAX = 999999;
+const BOARD_LIMIT = 11;
+
+// ─── Suit styles ─────────────────────────────
+const SS_LIGHT = {
+  "\u2660": { color:"#2563eb", bg:"linear-gradient(135deg,#eff6ff,#f8faff)", accent:"#3b82f6" },
+  "\u2665": { color:"#dc2626", bg:"linear-gradient(135deg,#fef2f2,#fff5f5)", accent:"#ef4444" },
+  "\u2666": { color:"#d97706", bg:"linear-gradient(135deg,#fffbeb,#fef9ee)", accent:"#f59e0b" },
+  "\u2663": { color:"#7c3aed", bg:"linear-gradient(135deg,#f5f3ff,#faf8ff)", accent:"#8b5cf6" },
+  "\u2605": { color:"#0d9488", bg:"linear-gradient(135deg,#f0fdfa,#f5fffe)", accent:"#14b8a6" },
+};
+const SS_DARK = {
+  "\u2660": { color:"#60a5fa", bg:"linear-gradient(135deg,#1e1e30,#252540)", accent:"#3b82f6" },
+  "\u2665": { color:"#f87171", bg:"linear-gradient(135deg,#1e1e30,#252540)", accent:"#ef4444" },
+  "\u2666": { color:"#fbbf24", bg:"linear-gradient(135deg,#1e1e30,#252540)", accent:"#f59e0b" },
+  "\u2663": { color:"#a78bfa", bg:"linear-gradient(135deg,#1e1e30,#252540)", accent:"#8b5cf6" },
+  "\u2605": { color:"#5eead4", bg:"linear-gradient(135deg,#1e1e30,#252540)", accent:"#14b8a6" },
+};
+
+// ─── Theme palettes ──────────────────────────
+const TH = {
+  light: {
+    bg:"#fffdf9", pageBg:"#f8f6f2", text:"#2c2416", muted:"#a0937d", faint:"#b8a88a",
+    faintest:"#c8bda8", border:"#efe8db", borderLight:"#f5f0e8", panel:"#faf6ef",
+    accent:"#c87941", accentGrad:"linear-gradient(135deg,#c87941,#a0623a)",
+    accentBg:"#fdf2e4", accentBorder:"#f0dcc4",
+    success:"#059669", danger:"#dc2626", dangerBg:"#fef0f0", dangerBorder:"#fecaca",
+    cardShadow:"0 2px 8px rgba(0,0,0,0.04)", cardBorder:"1.5px solid #efe8db",
+    emptyBorder:"2px dashed #e8dfd0", emptyColor:"#b8a88a",
+  },
+  dark: {
+    bg:"#13111c", pageBg:"#0d0b14", text:"#e8e6ef", muted:"#8b8999", faint:"#6b6980",
+    faintest:"#4a4860", border:"#2a2840", borderLight:"#222038", panel:"#1a1828",
+    accent:"#e8983e", accentGrad:"linear-gradient(135deg,#e8983e,#c87941)",
+    accentBg:"#2d2218", accentBorder:"#4a3520",
+    success:"#34d399", danger:"#f87171", dangerBg:"#2d1818", dangerBorder:"#4a2020",
+    cardShadow:"0 2px 8px rgba(0,0,0,0.3)", cardBorder:"1.5px solid #2a2840",
+    emptyBorder:"2px dashed #333050", emptyColor:"#555370",
+  },
+};
+
+// ─── DS levels (12) ──────────────────────────
+const DS = [
+  {l:1,t:"board",cd:2.00,lb:"DS 1"},
+  {l:2,t:"proximity",cd:1.75,lb:"DS 2"},
+  {l:3,t:"board",cd:1.50,lb:"DS 3"},
+  {l:4,t:"board",cd:1.30,lb:"DS 4"},
+  {l:5,t:"board",cd:1.10,lb:"DS 5"},
+  {l:6,t:"proximity",cd:0.95,lb:"DS 6"},
+  {l:7,t:"board",cd:0.80,lb:"DS 7"},
+  {l:8,t:"board",cd:0.65,lb:"DS 8"},
+  {l:9,t:"board",cd:0.50,lb:"DS 9"},
+  {l:10,t:"board",cd:0.30,lb:"DS 10"},
+  {l:11,t:"board",cd:0.10,lb:"DS 11"},
+  {l:12,t:"board",cd:0.00,lb:"DS 12"},
+];
+
+const LEADERS = [{name:"xNova",time:"01:23.45",rank:1},{name:"CardShark",time:"01:45.12",rank:2},{name:"ZenMaster",time:"02:01.88",rank:3}];
+
+// ─── Stats Persistence ───────────────────────
+function loadStats(){try{const r=localStorage.getItem("zenduja_stats");if(r)return JSON.parse(r);}catch(e){}return{games:[]};}
+function saveGame(seed,timeMs){const st=loadStats();st.games.push({seed,time:timeMs,date:Date.now()});if(st.games.length>50)st.games=st.games.slice(-50);localStorage.setItem("zenduja_stats",JSON.stringify(st));return st;}
+function getAvg(st){if(!st.games.length)return null;return st.games.reduce((a,g)=>a+g.time,0)/st.games.length;}
+function getBest(st){if(!st.games.length)return null;return Math.min(...st.games.map(g=>g.time));}
+function getRank(avgMs){
+  if(avgMs===null)return{name:"Unranked",icon:"\u2014",color:"#888",next:null};
+  if(avgMs<90000)return{name:"Zenduja Master",icon:"\uD83C\uDFC6",color:"#fbbf24",next:null};
+  if(avgMs<120000)return{name:"Diamond",icon:"\uD83D\uDC8E",color:"#60a5fa",next:"< 1:30 for Master"};
+  if(avgMs<150000)return{name:"Gold",icon:"\uD83E\uDD47",color:"#f59e0b",next:"< 2:00 for Diamond"};
+  if(avgMs<180000)return{name:"Silver",icon:"\uD83E\uDD48",color:"#94a3b8",next:"< 2:30 for Gold"};
+  return{name:"Bronze",icon:"\uD83E\uDD49",color:"#d97706",next:"< 3:00 for Silver"};
+}
+
+// ─── Utilities ───────────────────────────────
+function sRng(seed){let s=seed;return()=>{s=(s*16807)%2147483647;return(s-1)/2147483646;};}
+function shuf(a,r){const b=[...a];for(let i=b.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[b[i],b[j]]=[b[j],b[i]];}return b;}
+function buildRawDeck(){const a=[];let id=0;for(const s of SUITS)for(const k of RANKS)a.push({rank:k,suit:s,id:id++});return a;}
+function hasRowSets(cards){
+  const r0=cards.slice(0,4), r1=cards.slice(4,8), r2=cards.slice(8,12);
+  if(findSets(r0).length>0)return true;
+  if(findSets(r1).length>0)return true;
+  if(findSets(r2).length>0)return true;
+  return false;
+}
+function buildDeck(seed){
+  for(let salt=0;salt<200;salt++){
+    const r=sRng(seed+salt*1000003);
+    const d=shuf(buildRawDeck(),r);
+    if(!hasRowSets(d.slice(0,12)))return d;
+  }
+  return shuf(buildRawDeck(),sRng(seed));
+}
+
+function isRank(c){if(c.length<3||c.length>5)return false;return c.every(x=>x.rank===c[0].rank);}
+function isSF(c){if(c.length<3||c.length>5)return false;if(!c.every(x=>x.suit===c[0].suit))return false;const v=c.map(x=>RANK_ORDER[x.rank]).sort((a,b)=>a-b);let ok=true;for(let i=1;i<v.length;i++)if(v[i]!==v[i-1]+1){ok=false;break;}if(ok)return true;const h=c.map(x=>x.rank==="A"?14:RANK_ORDER[x.rank]).sort((a,b)=>a-b);ok=true;for(let i=1;i<h.length;i++)if(h[i]!==h[i-1]+1){ok=false;break;}return ok;}
+function combo(a,sz){if(sz===0)return[[]];if(a.length<sz)return[];const r=[];function h(s,c){if(c.length===sz){r.push([...c]);return;}for(let i=s;i<a.length;i++){c.push(a[i]);h(i+1,c);c.pop();}}h(0,[]);return r;}
+function findSets(row){const c=row.filter(x=>x!==null);if(c.length<3)return[];const s=[];for(let sz=Math.min(5,c.length);sz>=3;sz--){for(const g of combo(c,sz)){if(isRank(g)||isSF(g)){const ids=new Set(g.map(x=>x.id));if(!s.some(x=>x.sz===g.length&&g.every(y=>x.ids.has(y.id))))s.push({cards:g,sz:g.length,ids});}}if(s.length>0)break;}return s;}
+function allSets(b){const a=[];for(let r=0;r<ROWS;r++){const rc=b.slice(r*COLS,(r+1)*COLS).filter(c=>c!==null);const s=findSets(rc);if(s.length>0)a.push(s[0]);}return a;}
+
+// Zenduja check: 11 cards = normal, 12 cards = perfect (ALL 12 must be in sets)
+function checkZ(b){
+  const s=allSets(b);
+  const t=s.reduce((sum,x)=>sum+x.sz,0);
+  const tc=b.filter(c=>c!==null).length;
+  if(tc<BOARD_LIMIT)return false;
+  const u=new Set();s.forEach(x=>x.ids.forEach(i=>u.add(i)));
+  // 11 cards: all 11 must be in sets
+  if(tc===BOARD_LIMIT)return t===BOARD_LIMIT&&u.size===BOARD_LIMIT;
+  // 12 cards: ALL 12 must be in sets (perfect Zenduja)
+  if(tc===12)return t===12&&u.size===12;
+  return false;
+}
+
+function calcDS(b){const s=allSets(b);const c=s.reduce((sum,x)=>sum+x.sz,0);if(c>=11)return 12;if(c>=10)return 11;if(c>=9)return 10;if(c>=8)return 9;if(c>=7)return 8;if(c>=6)return 7;if(c>=5)return 5;if(c>=4)return 4;if(c>=3)return 3;return 1;}
+function countNearSets(b){const sets=allSets(b);const inSet=new Set();sets.forEach(x=>x.ids.forEach(i=>inSet.add(i)));let count=0;for(let r=0;r<ROWS;r++){const cards=b.slice(r*COLS,(r+1)*COLS).filter(c=>c!==null&&!inSet.has(c.id));if(cards.length<2)continue;const rc={};cards.forEach(c=>{rc[c.rank]=(rc[c.rank]||0)+1;});for(const k in rc){if(rc[k]>=2)count++;}const bs={};cards.forEach(c=>{if(!bs[c.suit])bs[c.suit]=[];bs[c.suit].push(RANK_ORDER[c.rank]);});for(const s in bs){const v=bs[s].sort((a,b)=>a-b);for(let i=1;i<v.length;i++){if(v[i]===v[i-1]+1)count++;}if(v.includes(1)&&v.includes(13))count++;}}return count;}
+function fmt(ms){const m=Math.floor(ms/60000),s=Math.floor((ms%60000)/1000),c=Math.floor((ms%1000)/10);return`${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}.${String(c).padStart(2,"0")}`;}
+
+// ─── Card sizes ──────────────────────────────
+const CW=72, CH=100, CRAD=12, CSFS=26, CCFS=10;
+const DW=86, DH=120, DRAD=14, DSFS=32, DCFS=11;
+
+function Card({card,size,selected,highlighted,onClick,draggable,onDragStart,onDragOver,onDrop,dataDrag,dark}){
+  const lg=size==="lg";
+  const w=lg?DW:CW, h=lg?DH:CH, rad=lg?DRAD:CRAD, suit_fs=lg?DSFS:CSFS, corner=lg?DCFS:CCFS;
+  const SS=dark?SS_DARK:SS_LIGHT;
+  const th=dark?TH.dark:TH.light;
+  const st=SS[card.suit];
+  return e("div",{onClick,draggable,onDragStart,onDragOver,onDrop,...(dataDrag||{}),style:{
+    width:w,height:h,borderRadius:rad,position:"relative",
+    background:st.bg,cursor:draggable?"grab":onClick?"pointer":"default",
+    border:selected?`2.5px solid ${th.accent}`:highlighted?`2px solid ${th.success}`:th.cardBorder,
+    boxShadow:selected?`0 0 0 3px ${dark?"rgba(232,152,62,0.25)":"rgba(200,121,65,0.2)"}, 0 4px 16px ${dark?"rgba(232,152,62,0.2)":"rgba(200,121,65,0.15)"}`:highlighted?`0 0 0 2px ${dark?"rgba(52,211,153,0.2)":"rgba(5,150,105,0.15)"}, 0 2px 8px rgba(0,0,0,0.06)`:th.cardShadow,
+    transition:"all 0.15s ease",transform:selected?"scale(1.04)":"scale(1)",
+    display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,userSelect:"none",touchAction:"none",
+  }},
+    e("div",{style:{position:"absolute",top:4,left:5,fontSize:corner,fontWeight:800,color:st.color,lineHeight:1,pointerEvents:"none"}},
+      card.rank, e("div",{style:{fontSize:corner*0.85,marginTop:-1}},card.suit)),
+    e("div",{style:{fontSize:suit_fs,color:st.color,marginTop:2,pointerEvents:"none"}},card.suit),
+    e("div",{style:{position:"absolute",bottom:4,right:5,fontSize:corner,fontWeight:800,color:st.color,lineHeight:1,transform:"rotate(180deg)",pointerEvents:"none"}},
+      card.rank, e("div",{style:{fontSize:corner*0.85,marginTop:-1}},card.suit))
+  );
+}
+
+function EmptySlot({size,onClick,onDragOver,onDrop,label,dataSlot,dark}){
+  const lg=size==="lg";
+  const th=dark?TH.dark:TH.light;
+  const w=lg?DW:CW, h=lg?DH:CH, rad=lg?DRAD:CRAD, fs=lg?11:9;
+  return e("div",{onClick,onDragOver,onDrop,...(dataSlot||{}),style:{
+    width:w,height:h,borderRadius:rad,border:th.emptyBorder,background:"transparent",
+    display:"flex",alignItems:"center",justifyContent:"center",
+    color:th.emptyColor,fontSize:fs,textAlign:"center",flexShrink:0,whiteSpace:"pre-line",touchAction:"none",
+  }},label||"");
+}
+
+// ─── Theme Toggle ────────────────────────────
+function ThemeToggle({dark,onToggle}){
+  return e("div",{onClick:onToggle,style:{
+    display:"flex",alignItems:"center",gap:8,cursor:"pointer",padding:"6px 14px",
+    borderRadius:20,background:dark?"#2a2840":"#f5f0e8",border:`1px solid ${dark?"#3a3858":"#efe8db"}`,
+  }},
+    e("div",{style:{fontSize:14}},dark?"\uD83C\uDF19":"\u2600\uFE0F"),
+    e("div",{style:{width:36,height:20,borderRadius:10,background:dark?"#e8983e":"#c8bda8",position:"relative",transition:"background 0.2s"}},
+      e("div",{style:{width:16,height:16,borderRadius:8,background:"#fff",position:"absolute",top:2,
+        left:dark?18:2,transition:"left 0.2s",boxShadow:"0 1px 3px rgba(0,0,0,0.2)"}})),
+    e("span",{style:{fontSize:10,fontWeight:600,color:dark?"#e8e6ef":"#a0937d",letterSpacing:1}},dark?"DARK":"LIGHT")
+  );
+}
+
+// ─── Stats Display (Menu) ────────────────────
+function StatsPanel({stats,dark}){
+  const th=dark?TH.dark:TH.light;
+  const avg=getAvg(stats);
+  const best=getBest(stats);
+  const rank=getRank(avg);
+  const count=stats.games.length;
+  if(count===0){
+    return e("div",{style:{textAlign:"center",padding:"10px 24px",background:th.panel,borderRadius:14,border:`1px solid ${th.border}`,maxWidth:300}},
+      e("div",{style:{fontSize:10,color:th.muted,letterSpacing:1}},"No games played yet"),
+      e("div",{style:{fontSize:9,color:th.faintest,marginTop:3}},"Complete a game to see your stats!")
+    );
+  }
+  return e("div",{style:{textAlign:"center",padding:"12px 20px",background:th.panel,borderRadius:14,border:`1px solid ${th.border}`,maxWidth:300,width:"100%"}},
+    // Rank badge
+    e("div",{style:{display:"flex",alignItems:"center",justifyContent:"center",gap:6,marginBottom:6}},
+      e("span",{style:{fontSize:22}},rank.icon),
+      e("span",{style:{fontSize:13,fontWeight:700,color:rank.color,letterSpacing:1}},rank.name)
+    ),
+    // Average time — BIG
+    e("div",{style:{fontSize:8,color:th.faint,letterSpacing:2,textTransform:"uppercase",fontWeight:600}},"Your Average"),
+    e("div",{style:{fontSize:28,fontWeight:200,fontFamily:"'Courier New',monospace",color:th.text,letterSpacing:3,marginTop:1}},fmt(Math.round(avg))),
+    // Stats row
+    e("div",{style:{display:"flex",justifyContent:"center",gap:16,marginTop:6}},
+      e("div",{style:{textAlign:"center"}},
+        e("div",{style:{fontSize:8,color:th.faintest,letterSpacing:1}},"BEST"),
+        e("div",{style:{fontSize:11,fontFamily:"monospace",color:th.success,fontWeight:600}},fmt(best))
+      ),
+      e("div",{style:{textAlign:"center"}},
+        e("div",{style:{fontSize:8,color:th.faintest,letterSpacing:1}},"GAMES"),
+        e("div",{style:{fontSize:11,fontFamily:"monospace",color:th.accent,fontWeight:600}},count+"/50")
+      )
+    ),
+    rank.next&&e("div",{style:{fontSize:8,color:th.faint,marginTop:6,fontStyle:"italic"}},"Next: avg "+rank.next)
+  );
+}
+
+// ─── Menu ────────────────────────────────────
+function Menu({onStart,seedVal,onSeedChange,dark,onToggleTheme,stats}){
+  const th=dark?TH.dark:TH.light;
+  const SS=dark?SS_DARK:SS_LIGHT;
+  return e("div",{style:{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:16,
+    background:dark?TH.dark.bg:TH.light.bg,overflow:"auto",padding:"12px 0"}},
+    e("div",{style:{textAlign:"center"}},
+      e("div",{style:{fontSize:40,fontWeight:200,letterSpacing:10,color:th.accent,marginBottom:4}},"ZENDUJA"),
+      e("div",{style:{fontSize:10,color:th.faint,letterSpacing:4,textTransform:"uppercase"}},"Time-Attack Card Optimization"),
+      e("div",{style:{fontSize:9,color:th.faintest,letterSpacing:2,marginTop:4}},"5\u00d73 Grid \u00b7 v4.2.1")
+    ),
+    e("div",{style:{display:"flex",gap:8,flexWrap:"wrap",justifyContent:"center",padding:"0 32px"}},
+      SUITS.map((s,i)=>e("div",{key:s,style:{
+        width:42,height:58,borderRadius:10,background:SS[s].bg,border:th.cardBorder,
+        display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,color:SS[s].color,
+        boxShadow:th.cardShadow,transform:`rotate(${(i-2)*8}deg)`,
+      }},s))
+    ),
+    // Stats Panel
+    e(StatsPanel,{stats,dark}),
+    e(ThemeToggle,{dark,onToggle:onToggleTheme}),
+    e("div",{style:{display:"flex",flexDirection:"column",alignItems:"center",gap:5}},
+      e("label",{style:{fontSize:9,color:th.muted,letterSpacing:2,textTransform:"uppercase",fontWeight:600}},"Event Seed"),
+      e("div",{style:{display:"flex",alignItems:"center",gap:8}},
+        e("input",{type:"number",min:SEED_MIN,max:SEED_MAX,value:seedVal,
+          onChange:(ev)=>onSeedChange(Math.max(SEED_MIN,Math.min(SEED_MAX,parseInt(ev.target.value)||1))),
+          style:{width:100,padding:"7px 10px",borderRadius:10,border:`1.5px solid ${th.border}`,background:th.bg,
+            fontSize:13,fontFamily:"'Courier New',monospace",color:th.text,textAlign:"center",outline:"none",
+            boxShadow:`inset 0 1px 3px ${dark?"rgba(0,0,0,0.2)":"rgba(0,0,0,0.04)"}`,
+          }}),
+        e("button",{onClick:()=>onSeedChange(Math.floor(Math.random()*(SEED_MAX-SEED_MIN+1))+SEED_MIN),
+          style:{padding:"7px 10px",borderRadius:10,border:`1.5px solid ${th.border}`,background:th.panel,
+            fontSize:11,color:th.muted,cursor:"pointer",fontWeight:600,
+          }},"\uD83C\uDFB2")
+      ),
+      e("div",{style:{fontSize:8,color:th.faintest}},`Range: ${SEED_MIN} \u2013 ${SEED_MAX.toLocaleString()}`)
+    ),
+    e("button",{onClick:onStart,style:{
+      padding:"13px 44px",borderRadius:50,border:"none",
+      background:th.accentGrad,
+      color:"#fff",fontSize:14,fontWeight:700,letterSpacing:3,textTransform:"uppercase",cursor:"pointer",
+      boxShadow:`0 4px 20px ${dark?"rgba(232,152,62,0.4)":"rgba(200,121,65,0.35)"}`,
+    }},"Start Game"),
+    e("div",{style:{fontSize:9,color:th.faint,textAlign:"center",lineHeight:1.6,padding:"0 36px"}},
+      "12 cards dealt \u2014 discard 1, form sets of 3/4/5.",e("br"),
+      "Zenduja: 4+4+3 or 5+3+3. Fastest time wins.")
+  );
+}
+
+// ─── Main App ────────────────────────────────
+function App(){
+  const [screen,setScreen]=useState("menu");
+  const [seed,setSeed]=useState(42);
+  const [dark,setDark]=useState(false);
+  const [phase,setPhase]=useState("strategy");
+  const [strat,setStrat]=useState(STRAT_DUR);
+  const [gt,setGt]=useState(0);
+  const [board,setBoard]=useState(()=>Array(ROWS*COLS).fill(null));
+  const [deck,setDeck]=useState([]);
+  const [drawn,setDrawn]=useState(null);
+  const [cool,setCool]=useState(0);
+  const [dsLv,setDsLv]=useState(1);
+  const [sel,setSel]=useState(null);
+  const [zDone,setZDone]=useState(false);
+  const [showLb,setShowLb]=useState(false);
+  const [hlSet,setHlSet]=useState(new Set());
+  const [blinkIdx,setBlinkIdx]=useState(null);
+  const [blinkVis,setBlinkVis]=useState(true);
+  const [drawPend,setDrawPend]=useState(false);
+  const [needsDiscard,setNeedsDiscard]=useState(true);
+  const [discardTarget,setDiscardTarget]=useState(null);
+  const [stats,setStats]=useState(()=>loadStats());
+  const [perfectZ,setPerfectZ]=useState(false);
+  const [prevAvg,setPrevAvg]=useState(null);
+  const tRef=useRef(null), cRef=useRef(null);
+
+  const [touchDrag,setTouchDrag]=useState(null);
+  const ghostRef=useRef(null);
+  const gameRef=useRef(null);
+
+  const th=dark?TH.dark:TH.light;
+  const SS=dark?SS_DARK:SS_LIGHT;
+
+  const init=useCallback(()=>{
+    const fd=buildDeck(seed),bc=fd.slice(0,12),rm=fd.slice(12);
+    const nb=Array(ROWS*COLS).fill(null);
+    const dealSlots=[0,1,2,3, 5,6,7,8, 10,11,12,13];
+    for(let i=0;i<12;i++){nb[dealSlots[i]]=bc[i];}
+    setBoard(nb);setDeck(rm);setPhase("strategy");setStrat(STRAT_DUR);setGt(0);
+    setDrawn(null);setCool(0);setDsLv(1);setSel(null);setZDone(false);setShowLb(false);setHlSet(new Set());
+    setBlinkIdx(null);setBlinkVis(true);setDrawPend(false);setNeedsDiscard(true);setTouchDrag(null);
+    setDiscardTarget(null);setPerfectZ(false);
+    setPrevAvg(getAvg(loadStats()));
+    setScreen("game");
+  },[seed]);
+
+  // Board state + Zenduja detection (including 12-card auto-Zenduja)
+  useEffect(()=>{
+    const lv=calcDS(board);setDsLv(lv);
+    const s=allSets(board),ids=new Set();s.forEach(x=>x.ids.forEach(i=>ids.add(i)));setHlSet(ids);
+    if(phase==="active"){
+      const tc=board.filter(c=>c!==null).length;
+      const t=s.reduce((sum,x)=>sum+x.sz,0);
+
+      // Auto-Zenduja: 12 cards on board, 11+ in sets
+      if(tc===12&&t>=BOARD_LIMIT&&ids.size>=BOARD_LIMIT){
+        if(t===12&&ids.size===12)setPerfectZ(true);
+        // Auto-discard the non-set card (if any)
+        const nb=[...board];
+        for(let i=0;i<nb.length;i++){if(nb[i]!==null&&!ids.has(nb[i].id)){nb[i]=null;break;}}
+        setBoard(nb);
+        setBlinkIdx(null);setNeedsDiscard(false);setDiscardTarget(null);
+        setZDone(true);setPhase("complete");
+        const newStats=saveGame(seed,gt);setStats(newStats);
+        return;
+      }
+
+      // Normal Zenduja: 11 cards, all in sets
+      if(tc===BOARD_LIMIT&&t===BOARD_LIMIT&&ids.size===BOARD_LIMIT){
+        setBlinkIdx(null);setNeedsDiscard(false);setDiscardTarget(null);
+        setZDone(true);setPhase("complete");
+        const newStats=saveGame(seed,gt);setStats(newStats);
+      }
+    }
+  },[board,phase]);
+
+  // Strategy timer — always transition to active at 0, regardless of discard state
+  useEffect(()=>{
+    if(phase!=="strategy")return;
+    if(strat<=0){setPhase("active");return;}
+    const t=setTimeout(()=>setStrat(s=>s-1),1000);
+    return()=>clearTimeout(t);
+  },[phase,strat]);
+
+  useEffect(()=>{if(!needsDiscard&&blinkIdx===null)return;const iv=setInterval(()=>setBlinkVis(v=>!v),400);return()=>clearInterval(iv);},[needsDiscard,blinkIdx]);
+  useEffect(()=>{if(phase!=="active")return;tRef.current=setInterval(()=>setGt(t=>t+10),10);return()=>clearInterval(tRef.current);},[phase]);
+  useEffect(()=>{if(cool<=0)return;cRef.current=setInterval(()=>{setCool(c=>{if(c<=20){clearInterval(cRef.current);return 0;}return c-20;});},20);return()=>clearInterval(cRef.current);},[cool]);
+  useEffect(()=>{if(drawPend&&cool<=0&&deck.length>0){const[top,...rest]=deck;setDrawn(top);setDeck(rest);setDrawPend(false);}},[drawPend,cool,deck]);
+
+  const dsI=DS.find(d=>d.l===dsLv);
+  const baseCd=dsI?dsI.cd:2.0;
+  const nearSets=countNearSets(board);
+  const nextLvCd=DS.find(d=>d.l===dsLv+1);
+  const nextCd=nextLvCd?nextLvCd.cd:0.00;
+  const curCd=Math.max(baseCd-nearSets*0.05,nextCd);
+  const cdPct=cool>0?cool/(curCd*1000):0;
+
+  const handleDraw=useCallback(()=>{
+    if(needsDiscard||phase!=="active"||cool>0||deck.length===0||drawPend||blinkIdx!==null)return;
+    if(drawn){setDeck(d=>[...d,drawn]);setDrawn(null);}
+    setDrawPend(true);setCool(curCd*1000);
+  },[phase,drawn,cool,deck,curCd,drawPend,blinkIdx,needsDiscard]);
+
+  // Discard confirmation handlers
+  const confirmDiscard=useCallback(()=>{
+    if(discardTarget===null)return;
+    const nb=[...board];const disc=nb[discardTarget];nb[discardTarget]=null;
+    setBoard(nb);setDeck(d=>[...d,disc]);setNeedsDiscard(false);setBlinkVis(true);setSel(null);setDiscardTarget(null);
+  },[discardTarget,board]);
+  const cancelDiscard=useCallback(()=>setDiscardTarget(null),[]);
+
+  const handleSlot=useCallback((i)=>{
+    if(phase==="complete"||drawPend)return;
+    const c=board[i];
+    // Discard with confirmation
+    if(needsDiscard){
+      if(c&&discardTarget===null){setDiscardTarget(i);return;}
+      if(c&&discardTarget!==null&&discardTarget!==i){setDiscardTarget(i);return;}
+      return;
+    }
+    if(blinkIdx!==null){
+      if(i===blinkIdx){const nb=[...board];const disc=nb[blinkIdx];nb[blinkIdx]=null;setBoard(nb);setDeck(d=>[...d,disc]);setBlinkIdx(null);setBlinkVis(true);return;}
+      if(c&&i!==blinkIdx){const nb=[...board];const disc=nb[i];nb[i]=null;setBoard(nb);setDeck(d=>[...d,disc]);setBlinkIdx(null);setBlinkVis(true);return;}
+      return;
+    }
+    if(drawn&&c){const nb=[...board];const rm=nb[i];nb[i]=drawn;setBoard(nb);setDeck(d=>[...d,rm]);setDrawn(null);setSel(null);return;}
+    if(drawn&&!c){const nb=[...board];nb[i]=drawn;setBoard(nb);setDrawn(null);setBlinkIdx(i);setBlinkVis(true);setSel(null);return;}
+    if(sel!==null&&sel!==i&&board[sel]){const nb=[...board];if(c){[nb[sel],nb[i]]=[nb[i],nb[sel]];}else{nb[i]=nb[sel];nb[sel]=null;}setBoard(nb);setSel(null);return;}
+    if(sel===i){setSel(null);return;}
+    if(c)setSel(i);
+  },[phase,board,drawn,sel,blinkIdx,drawPend,needsDiscard,discardTarget]);
+
+  const execDrop=useCallback((targetIdx,srcType,srcIdx)=>{
+    if(srcType==="drawn"){
+      if(blinkIdx!==null||needsDiscard)return;
+      const nb=[...board];
+      if(board[targetIdx]){const rm=nb[targetIdx];nb[targetIdx]=drawn;setBoard(nb);setDeck(d=>[...d,rm]);setDrawn(null);}
+      else{nb[targetIdx]=drawn;setBoard(nb);setDrawn(null);setBlinkIdx(targetIdx);setBlinkVis(true);}
+    } else if(srcType==="board"&&srcIdx!==undefined){
+      const s=srcIdx;
+      if(s!==targetIdx&&board[s]){const nb=[...board];if(board[targetIdx]){[nb[s],nb[targetIdx]]=[nb[targetIdx],nb[s]];}else{nb[targetIdx]=nb[s];nb[s]=null;}setBoard(nb);}
+    }
+    setSel(null);
+  },[board,drawn,blinkIdx,needsDiscard]);
+
+  const dStart=(i)=>(ev)=>{if(board[i])ev.dataTransfer.setData("src",String(i));};
+  const dDrop=(i)=>(ev)=>{
+    ev.preventDefault();const dr=ev.dataTransfer.getData("drawn"),src=ev.dataTransfer.getData("src");
+    if(dr==="yes"){execDrop(i,"drawn");return;}
+    if(src){execDrop(i,"board",parseInt(src));}
+  };
+  const pv=(ev)=>ev.preventDefault();
+
+  // ─── Touch drag system ───
+  const touchStartBoard=(idx)=>(ev)=>{
+    if(phase==="complete"||!board[idx])return;
+    const t=ev.touches[0];
+    setTouchDrag({type:"board",idx,startX:t.clientX,startY:t.clientY,curX:t.clientX,curY:t.clientY,moved:false});
+  };
+  const touchStartDrawn=(ev)=>{
+    if(!drawn)return;
+    const t=ev.touches[0];
+    setTouchDrag({type:"drawn",idx:null,startX:t.clientX,startY:t.clientY,curX:t.clientX,curY:t.clientY,moved:false});
+  };
+
+  useEffect(()=>{
+    if(!touchDrag)return;
+    const onMove=(ev)=>{
+      ev.preventDefault();
+      const t=ev.touches[0];
+      const dx=Math.abs(t.clientX-touchDrag.startX), dy=Math.abs(t.clientY-touchDrag.startY);
+      const moved=dx>8||dy>8;
+      setTouchDrag(prev=>prev?{...prev,curX:t.clientX,curY:t.clientY,moved:moved||prev.moved}:null);
+    };
+    const onEnd=(ev)=>{
+      const td=touchDrag;
+      setTouchDrag(null);
+      if(!td||!td.moved)return;
+      const el=document.elementFromPoint(td.curX,td.curY);
+      if(!el)return;
+      const slotEl=el.closest("[data-slot]");
+      if(slotEl){
+        const targetIdx=parseInt(slotEl.dataset.slot);
+        execDrop(targetIdx,td.type,td.idx);
+      }
+    };
+    document.addEventListener("touchmove",onMove,{passive:false});
+    document.addEventListener("touchend",onEnd);
+    return()=>{document.removeEventListener("touchmove",onMove);document.removeEventListener("touchend",onEnd);};
+  },[touchDrag,execDrop]);
+
+  const ghostEl=touchDrag&&touchDrag.moved?e("div",{style:{
+    position:"fixed",left:touchDrag.curX-32,top:touchDrag.curY-44,
+    width:64,height:88,borderRadius:10,
+    background:dark?"rgba(232,152,62,0.2)":"rgba(200,121,65,0.15)",
+    border:`2px solid ${th.accent}`,
+    pointerEvents:"none",zIndex:1000,
+    display:"flex",alignItems:"center",justifyContent:"center",
+    fontSize:9,color:th.accent,fontWeight:700,
+    backdropFilter:"blur(4px)",
+  }},touchDrag.type==="drawn"?"DROP":"\u2194"):null;
+
+  // ─── Menu Screen ───
+  if(screen==="menu")return e("div",{style:{width:"100%",maxWidth:390,margin:"0 auto",height:"100%",borderRadius:0,overflow:"hidden",display:"flex",flexDirection:"column",fontFamily:"'Inter',sans-serif",background:th.bg}},
+    e(Menu,{onStart:init,seedVal:seed,onSeedChange:setSeed,dark,onToggleTheme:()=>setDark(d=>!d),stats}));
+
+  // ─── Game Screen ───
+  const isComplete=phase==="complete";
+  const cardCount=board.filter(c=>c!==null).length;
+
+  // Timer urgency state — last 3 seconds of strategy
+  const timerUrgent=phase==="strategy"&&strat<=3&&strat>0;
+  const timerUrgentIntensity=timerUrgent?(4-strat):0; // 1=subtle, 2=medium, 3=strong
+
+  // Discard confirmation popup
+  const discardPopup=discardTarget!==null&&board[discardTarget]?e("div",{style:{
+    position:"absolute",inset:0,zIndex:600,display:"flex",alignItems:"center",justifyContent:"center",
+    background:"rgba(0,0,0,0.4)",backdropFilter:"blur(2px)",
+  },onClick:cancelDiscard},
+    e("div",{onClick:(ev)=>ev.stopPropagation(),style:{
+      background:th.bg,borderRadius:16,padding:"16px 20px",textAlign:"center",
+      border:`1.5px solid ${th.border}`,boxShadow:`0 8px 32px rgba(0,0,0,0.2)`,
+      maxWidth:220,
+    }},
+      e("div",{style:{fontSize:10,color:th.muted,letterSpacing:2,fontWeight:600,marginBottom:8,textTransform:"uppercase"}},"Discard this card?"),
+      e("div",{style:{display:"flex",justifyContent:"center",marginBottom:12}},
+        e(Card,{card:board[discardTarget],dark,size:"lg"})
+      ),
+      e("div",{style:{display:"flex",gap:10,justifyContent:"center"}},
+        e("button",{onClick:cancelDiscard,style:{padding:"8px 18px",borderRadius:50,border:`1.5px solid ${th.border}`,background:th.panel,color:th.muted,fontSize:11,fontWeight:600,cursor:"pointer"}},"Cancel"),
+        e("button",{onClick:confirmDiscard,style:{padding:"8px 18px",borderRadius:50,border:"none",background:th.danger,color:"#fff",fontSize:11,fontWeight:700,cursor:"pointer",boxShadow:"0 2px 8px rgba(220,38,38,0.3)"}},"Discard")
+      )
+    )
+  ):null;
+
+  // Post-game stats
+  const newAvg=getAvg(stats);
+  const avgImproved=prevAvg!==null&&newAvg!==null&&newAvg<prevAvg;
+  const newRank=getRank(newAvg);
+
+  return e("div",{ref:gameRef,style:{width:"100%",maxWidth:390,margin:"0 auto",height:"100%",background:th.bg,borderRadius:0,overflow:"hidden",position:"relative",fontFamily:"'Inter',sans-serif",color:th.text,display:"flex",flexDirection:"column",touchAction:"none"}},
+
+    ghostEl,discardPopup,
+
+    // ── Top bar ──
+    e("div",{style:{padding:"6px 10px 0",display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}},
+      e("div",{onClick:()=>setScreen("menu"),style:{width:28,height:28,borderRadius:8,background:th.panel,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",fontSize:11,color:th.muted,border:`1px solid ${th.border}`}},"\u2715"),
+      e("div",{style:{textAlign:"center"}},
+        e("div",{style:{fontSize:isComplete?13:11,fontWeight:isComplete?900:700,letterSpacing:5,color:isComplete?(perfectZ?th.accent:th.success):th.text,textTransform:"uppercase",transition:"all 0.3s"}},isComplete?(perfectZ?"PERFECT ZENDUJA!":"ZENDUJA!"):"ZENDUJA")
+      ),
+      e("div",{onClick:()=>setDark(d=>!d),style:{width:28,height:28,borderRadius:8,background:th.panel,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",fontSize:13,border:`1px solid ${th.border}`}},dark?"\uD83C\uDF19":"\u2600\uFE0F")
+    ),
+
+    // Seed + DS badge
+    e("div",{style:{textAlign:"center",padding:"2px 0 0",flexShrink:0}},
+      e("span",{style:{fontSize:8,letterSpacing:2,color:th.faint,textTransform:"uppercase"}},`Seed ${seed}`),
+      e("span",{style:{fontSize:8,color:th.faintest,margin:"0 6px"}},"\u00b7"),
+      e("span",{style:{fontSize:9,fontWeight:700,padding:"2px 8px",borderRadius:8,
+        background:dsI?.t==="proximity"?th.accentBg:th.panel,
+        color:dsI?.t==="proximity"?th.accent:th.muted,
+        border:`1px solid ${dsI?.t==="proximity"?th.accentBorder:th.border}`}},dsI?.lb)
+    ),
+
+    // Timer (with urgency pulse in last 3s of strategy)
+    e("div",{style:{textAlign:"center",padding:"4px 8px 3px",flexShrink:0,margin:"0 auto",borderRadius:12,
+      ...(timerUrgent?{
+        animation:`${dark?"timerUrgentDark":"timerUrgent"} ${timerUrgentIntensity===3?0.4:timerUrgentIntensity===2?0.6:0.9}s ease-in-out infinite`,
+        background:dark?"rgba(248,113,113,0.08)":"rgba(220,38,38,0.04)",
+      }:{}),
+    }},
+      e("div",{style:{fontSize:30,fontWeight:200,letterSpacing:4,fontFamily:"'Courier New',monospace",
+        color:isComplete?th.success:timerUrgent?th.danger:phase==="strategy"?th.accent:th.text}},
+        phase==="strategy"?`00:${String(strat).padStart(2,"0")}.00`:fmt(gt)),
+      e("div",{style:{display:"flex",alignItems:"center",justifyContent:"center",gap:8,marginTop:2}},
+        e("div",{style:{width:6,height:6,borderRadius:"50%",
+          background:isComplete?th.success:phase==="strategy"?th.accent:th.text}}),
+        e("span",{style:{fontSize:9,letterSpacing:2,textTransform:"uppercase",fontWeight:600,
+          color:isComplete?th.success:phase==="strategy"?th.accent:th.muted}},
+          phase==="strategy"?(needsDiscard?"Discard 1 Card":"Strategy Phase"):isComplete?"Complete":needsDiscard?"Discard to Begin!":"Active Play"),
+        needsDiscard&&e("span",{style:{fontSize:8,fontWeight:700,padding:"2px 8px",borderRadius:8,background:th.dangerBg,color:th.danger,border:`1px solid ${th.dangerBorder}`,marginLeft:4}},`${cardCount}/11`)
+      )
+    ),
+
+    // Leaderboard
+    e("div",{style:{padding:"2px 8px",flexShrink:0}},
+      e("div",{onClick:()=>setShowLb(!showLb),style:{display:"flex",alignItems:"center",justifyContent:"space-between",cursor:"pointer",padding:"4px 10px",background:th.panel,borderRadius:8,border:`1px solid ${th.border}`}},
+        e("span",{style:{fontSize:8,fontWeight:700,color:th.muted,letterSpacing:2,textTransform:"uppercase"}},"Leaderboard"),
+        e("span",{style:{fontSize:10,color:th.faintest}},showLb?"\u25be":"\u25b8")
+      ),
+      showLb&&e("div",{style:{background:th.panel,borderRadius:8,marginTop:3,padding:"4px 10px",border:`1px solid ${th.border}`}},
+        e("div",{style:{display:"flex",gap:5}},
+          LEADERS.map(p=>e("div",{key:p.rank,style:{flex:1,textAlign:"center",background:th.bg,borderRadius:6,padding:"3px 2px",border:`1px solid ${th.border}`}},
+            e("div",{style:{fontSize:11}},p.rank===1?"\uD83E\uDD47":p.rank===2?"\uD83E\uDD48":"\uD83E\uDD49"),
+            e("div",{style:{fontSize:8,fontWeight:700,color:th.text,marginTop:1}},p.name),
+            e("div",{style:{fontSize:7,fontFamily:"monospace",color:th.accent,marginTop:1}},p.time)
+          ))
+        ),
+        e("div",{style:{marginTop:3,display:"flex",justifyContent:"space-between",alignItems:"center",background:th.accentBg,borderRadius:6,padding:"3px 10px",border:`1px solid ${th.accentBorder}`}},
+          e("span",{style:{fontSize:8,fontWeight:700,color:th.accent}},`#${isComplete?"4":"\u2014"} You`),
+          e("span",{style:{fontSize:8,fontFamily:"monospace",color:th.accent}},isComplete?fmt(gt):"playing..."))
+      )
+    ),
+
+    // ── Grid (5x3) ──
+    e("div",{style:{flex:1,display:"flex",flexDirection:"column",justifyContent:"center",alignItems:"center",padding:"2px 4px",minHeight:0}},
+      e("div",{style:{display:"flex",flexDirection:"column",gap:3}},
+        [0,1,2].map(row=>{
+          return e("div",{key:row,style:{display:"flex",alignItems:"center",gap:2}},
+            [0,1,2,3,4].map(col=>{
+              const idx=row*COLS+col, card=board[idx];
+              const shouldBlink=(needsDiscard&&card)||(blinkIdx===idx&&card);
+              const isBeingDragged=touchDrag&&touchDrag.type==="board"&&touchDrag.idx===idx&&touchDrag.moved;
+              const isDiscardTarget=discardTarget===idx;
+              if(card){
+                const wrap={
+                  ...(shouldBlink&&!isDiscardTarget?{animation:`${dark?"borderPulseDark":"borderPulse"} 1.2s ease-in-out infinite`}:{}),
+                  ...(isBeingDragged?{opacity:0.4}:{}),
+                  ...(isDiscardTarget?{transform:"scale(1.06)",boxShadow:`0 0 0 3px ${th.danger}, 0 4px 16px rgba(220,38,38,0.3)`}:{}),
+                  borderRadius:CRAD,
+                };
+                return e("div",{key:idx,"data-slot":idx,style:wrap,
+                  onTouchStart:touchStartBoard(idx)},
+                  e(Card,{card,dark,selected:sel===idx,highlighted:hlSet.has(card.id),
+                    onClick:()=>handleSlot(idx),draggable:!isComplete,
+                    onDragStart:dStart(idx),onDragOver:pv,onDrop:dDrop(idx)}));
+              }
+              return e("div",{key:idx,"data-slot":idx},
+                e(EmptySlot,{dark,onClick:()=>handleSlot(idx),onDragOver:pv,onDrop:dDrop(idx)}));
+            })
+          );
+        })
+      ),
+      // Row labels
+      e("div",{style:{display:"flex",gap:4,marginTop:4,justifyContent:"center"}},
+        [0,1,2].map(r=>{
+          const rc=board.slice(r*COLS,(r+1)*COLS).filter(c=>c!==null);
+          const s=findSets(rc);
+          return e("div",{key:r,style:{fontSize:8,padding:"2px 8px",borderRadius:12,
+            background:s.length>0?th.accentBg:th.panel,color:s.length>0?th.accent:th.faint,
+            border:`1px solid ${s.length>0?th.accentBorder:th.border}`,fontWeight:s.length>0?600:400}},
+            `R${r+1}: ${s.length>0?s[0].sz+"-card \u2713":"\u2014"}`);
+        })
+      )
+    ),
+
+    // ── Bottom area ──
+    isComplete
+      ? e("div",{style:{padding:"8px 16px 12px",background:th.panel,borderTop:`2px solid ${th.success}`,textAlign:"center",display:"flex",flexDirection:"column",alignItems:"center",gap:4,flexShrink:0}},
+          perfectZ&&e("div",{style:{fontSize:9,fontWeight:800,letterSpacing:3,color:th.accent,textTransform:"uppercase"}},"All 12 Cards in Sets!"),
+          e("div",{style:{fontSize:12,fontWeight:800,letterSpacing:4,color:th.success,textTransform:"uppercase"}},perfectZ?"PERFECT ZENDUJA!":"ZENDUJA!"),
+          e("div",{style:{fontSize:26,fontFamily:"'Courier New',monospace",fontWeight:300,color:th.success,letterSpacing:3}},fmt(gt)),
+          e("div",{style:{fontSize:9,color:th.faint}},`Seed ${seed}`),
+          // Post-game stats
+          newAvg!==null&&e("div",{style:{display:"flex",alignItems:"center",gap:6,marginTop:2}},
+            e("span",{style:{fontSize:18}},newRank.icon),
+            e("div",{style:{textAlign:"left"}},
+              e("div",{style:{fontSize:9,color:th.muted}},"Avg: "+fmt(Math.round(newAvg))),
+              prevAvg!==null&&e("div",{style:{fontSize:8,color:avgImproved?th.success:th.faint,fontWeight:avgImproved?600:400}},
+                avgImproved
+                  ?("Improved from "+fmt(Math.round(prevAvg)))
+                  :("Was "+fmt(Math.round(prevAvg)))
+              )
+            )
+          ),
+          e("div",{style:{display:"flex",gap:10,marginTop:4}},
+            e("button",{onClick:()=>setScreen("menu"),style:{padding:"9px 22px",borderRadius:50,border:`1.5px solid ${th.border}`,background:th.bg,color:th.muted,fontSize:11,fontWeight:600,letterSpacing:1,cursor:"pointer"}},"Menu"),
+            e("button",{onClick:init,style:{padding:"9px 22px",borderRadius:50,border:"none",background:th.accentGrad,color:"#fff",fontSize:11,fontWeight:700,letterSpacing:1,cursor:"pointer",boxShadow:`0 4px 16px ${dark?"rgba(232,152,62,0.35)":"rgba(200,121,65,0.3)"}`}},"Play Again")
+          )
+        )
+      : e("div",{style:{flexShrink:0}},
+          !needsDiscard&&e("div",{style:{display:"flex",alignItems:"center",gap:8,padding:"0 12px 2px",justifyContent:"center"}},
+            e("span",{style:{fontSize:9,color:th.faint,fontFamily:"monospace"}},curCd.toFixed(2)+"s"),
+            e("div",{style:{flex:1,maxWidth:180,height:4,background:th.border,borderRadius:4,overflow:"hidden"}},
+              e("div",{style:{width:`${(1-cdPct)*100}%`,height:"100%",borderRadius:4,background:cool>0?th.accentGrad:th.success,transition:"background 0.2s"}})),
+            e("span",{style:{fontSize:9,color:cool>0?th.accent:th.success,fontWeight:700,letterSpacing:1}},cool>0?"WAIT":"READY")
+          ),
+          !needsDiscard&&e("div",{style:{display:"flex",alignItems:"center",justifyContent:"center",gap:10,padding:"4px 12px 8px",background:th.panel,borderTop:`1px solid ${th.border}`}},
+            e("div",{onClick:handleDraw,style:{width:DW,height:DH,borderRadius:DRAD,position:"relative",
+              background:deck.length>0?th.accentGrad:th.borderLight,
+              border:"none",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",
+              cursor:phase==="active"&&cool<=0&&!drawPend?"pointer":"not-allowed",
+              opacity:phase==="strategy"?0.5:1,transition:"all 0.2s",
+              boxShadow:`0 4px 16px ${dark?"rgba(232,152,62,0.3)":"rgba(200,121,65,0.25)"}`,flexShrink:0,overflow:"hidden",touchAction:"none"}},
+              e("div",{style:{position:"absolute",inset:0,opacity:0.08,background:"repeating-linear-gradient(45deg,#fff 0,#fff 2px,transparent 2px,transparent 8px)",pointerEvents:"none"}}),
+              e("div",{style:{fontSize:11,fontWeight:800,color:"#fff",letterSpacing:3,textTransform:"uppercase",position:"relative",pointerEvents:"none"}},"DECK"),
+              e("div",{style:{fontSize:9,color:"rgba(255,255,255,0.7)",marginTop:2,position:"relative",pointerEvents:"none"}},deck.length+" cards"),
+              phase==="strategy"&&e("div",{style:{position:"absolute",inset:0,borderRadius:DRAD,background:"rgba(0,0,0,0.35)",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:9,fontWeight:700,letterSpacing:2,pointerEvents:"none"}},"LOCKED"),
+              drawn&&phase==="active"&&e("div",{style:{fontSize:7,color:"rgba(255,255,255,0.6)",letterSpacing:1.5,position:"relative",marginTop:4,pointerEvents:"none"}},"TAP TO SKIP")
+            ),
+            e("div",{style:{fontSize:16,color:th.faintest}},"\u279C"),
+            drawn
+              ? e("div",{"data-slot":"drawn",draggable:true,
+                  onDragStart:(ev)=>ev.dataTransfer.setData("drawn","yes"),
+                  onTouchStart:touchStartDrawn},
+                  e(Card,{card:drawn,dark,size:"lg",selected:true}))
+              : e(EmptySlot,{dark,size:"lg",label:phase==="strategy"?"":drawPend?"Drawing...":"Draw a\ncard"})
+          ),
+          needsDiscard&&e("div",{style:{padding:"8px 16px 10px",background:th.panel,borderTop:`1px solid ${th.border}`,textAlign:"center"}},
+            e("div",{style:{fontSize:11,color:th.accent,fontWeight:600}},"\u261D Tap a card to discard \u00b7 Drag to rearrange")
+          )
+        )
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));
+</script>
+</body>
+</html>
