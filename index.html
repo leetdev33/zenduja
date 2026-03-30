@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
-<title>Zenduja v4.2.1 — 5×3 Grid</title>
+<title>Zenduja v4.3 — 5×3 Grid</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -91,13 +91,13 @@ const DS = [
   {l:1,t:"board",cd:2.00,lb:"DS 1"},
   {l:2,t:"proximity",cd:1.75,lb:"DS 2"},
   {l:3,t:"board",cd:1.50,lb:"DS 3"},
-  {l:4,t:"board",cd:1.30,lb:"DS 4"},
-  {l:5,t:"board",cd:1.10,lb:"DS 5"},
-  {l:6,t:"proximity",cd:0.95,lb:"DS 6"},
-  {l:7,t:"board",cd:0.80,lb:"DS 7"},
-  {l:8,t:"board",cd:0.65,lb:"DS 8"},
-  {l:9,t:"board",cd:0.50,lb:"DS 9"},
-  {l:10,t:"board",cd:0.30,lb:"DS 10"},
+  {l:4,t:"board",cd:1.25,lb:"DS 4"},
+  {l:5,t:"board",cd:1.05,lb:"DS 5"},
+  {l:6,t:"proximity",cd:0.85,lb:"DS 6"},
+  {l:7,t:"board",cd:0.65,lb:"DS 7"},
+  {l:8,t:"board",cd:0.50,lb:"DS 8"},
+  {l:9,t:"board",cd:0.35,lb:"DS 9"},
+  {l:10,t:"board",cd:0.20,lb:"DS 10"},
   {l:11,t:"board",cd:0.10,lb:"DS 11"},
   {l:12,t:"board",cd:0.00,lb:"DS 12"},
 ];
@@ -158,7 +158,13 @@ function checkZ(b){
   return false;
 }
 
-function calcDS(b){const s=allSets(b);const c=s.reduce((sum,x)=>sum+x.sz,0);if(c>=11)return 12;if(c>=10)return 11;if(c>=9)return 10;if(c>=8)return 9;if(c>=7)return 8;if(c>=6)return 7;if(c>=5)return 5;if(c>=4)return 4;if(c>=3)return 3;return 1;}
+function calcDS(b){const s=allSets(b);const c=s.reduce((sum,x)=>sum+x.sz,0);if(c>=11)return 12;if(c>=10)return 11;
+// Near-Zenduja: 8+ cards in sets, 2 rows have sets, 3rd row has near-set → DS 11
+if(c>=8){const rws=[];for(let r=0;r<ROWS;r++){const rc=b.slice(r*COLS,(r+1)*COLS).filter(x=>x!==null);if(findSets(rc).length>0)rws.push(r);}
+if(rws.length>=2){for(let r=0;r<ROWS;r++){if(rws.includes(r))continue;const cards=b.slice(r*COLS,(r+1)*COLS).filter(x=>x!==null);if(cards.length<2)continue;let ns=false;const rk={};cards.forEach(c=>{rk[c.rank]=(rk[c.rank]||0)+1;});for(const k in rk){if(rk[k]>=2){ns=true;break;}}
+if(!ns){const bs={};cards.forEach(c=>{if(!bs[c.suit])bs[c.suit]=[];bs[c.suit].push(RANK_ORDER[c.rank]);});for(const st in bs){const v=bs[st].sort((a,b)=>a-b);for(let i=1;i<v.length;i++){if(v[i]===v[i-1]+1){ns=true;break;}}if(!ns&&v.includes(1)&&v.includes(13))ns=true;if(ns)break;}}
+if(ns)return 11;}}}
+if(c>=9)return 10;if(c>=8)return 9;if(c>=7)return 8;if(c>=6)return 7;if(c>=5)return 5;if(c>=4)return 4;if(c>=3)return 3;return 1;}
 function countNearSets(b){const sets=allSets(b);const inSet=new Set();sets.forEach(x=>x.ids.forEach(i=>inSet.add(i)));let count=0;for(let r=0;r<ROWS;r++){const cards=b.slice(r*COLS,(r+1)*COLS).filter(c=>c!==null&&!inSet.has(c.id));if(cards.length<2)continue;const rc={};cards.forEach(c=>{rc[c.rank]=(rc[c.rank]||0)+1;});for(const k in rc){if(rc[k]>=2)count++;}const bs={};cards.forEach(c=>{if(!bs[c.suit])bs[c.suit]=[];bs[c.suit].push(RANK_ORDER[c.rank]);});for(const s in bs){const v=bs[s].sort((a,b)=>a-b);for(let i=1;i<v.length;i++){if(v[i]===v[i-1]+1)count++;}if(v.includes(1)&&v.includes(13))count++;}}return count;}
 function fmt(ms){const m=Math.floor(ms/60000),s=Math.floor((ms%60000)/1000),c=Math.floor((ms%1000)/10);return`${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}.${String(c).padStart(2,"0")}`;}
 
@@ -259,7 +265,7 @@ function Menu({onStart,seedVal,onSeedChange,dark,onToggleTheme,stats}){
     e("div",{style:{textAlign:"center"}},
       e("div",{style:{fontSize:40,fontWeight:200,letterSpacing:10,color:th.accent,marginBottom:4}},"ZENDUJA"),
       e("div",{style:{fontSize:10,color:th.faint,letterSpacing:4,textTransform:"uppercase"}},"Time-Attack Card Optimization"),
-      e("div",{style:{fontSize:9,color:th.faintest,letterSpacing:2,marginTop:4}},"5\u00d73 Grid \u00b7 v4.2.1")
+      e("div",{style:{fontSize:9,color:th.faintest,letterSpacing:2,marginTop:4}},"5\u00d73 Grid \u00b7 v4.3")
     ),
     e("div",{style:{display:"flex",gap:8,flexWrap:"wrap",justifyContent:"center",padding:"0 32px"}},
       SUITS.map((s,i)=>e("div",{key:s,style:{
