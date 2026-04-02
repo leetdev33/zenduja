@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
-<title>Zenduja v4.3 — 5×3 Grid</title>
+<title>Zenduja v4.5 — 5×3 Grid</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -265,7 +265,7 @@ function Menu({onStart,seedVal,onSeedChange,dark,onToggleTheme,stats}){
     e("div",{style:{textAlign:"center"}},
       e("div",{style:{fontSize:40,fontWeight:200,letterSpacing:10,color:th.accent,marginBottom:4}},"ZENDUJA"),
       e("div",{style:{fontSize:10,color:th.faint,letterSpacing:4,textTransform:"uppercase"}},"Time-Attack Card Optimization"),
-      e("div",{style:{fontSize:9,color:th.faintest,letterSpacing:2,marginTop:4}},"5\u00d73 Grid \u00b7 v4.3")
+      e("div",{style:{fontSize:9,color:th.faintest,letterSpacing:2,marginTop:4}},"5\u00d73 Grid \u00b7 v4.5")
     ),
     e("div",{style:{display:"flex",gap:8,flexWrap:"wrap",justifyContent:"center",padding:"0 32px"}},
       SUITS.map((s,i)=>e("div",{key:s,style:{
@@ -331,6 +331,10 @@ function App(){
   const [perfectZ,setPerfectZ]=useState(false);
   const [prevAvg,setPrevAvg]=useState(null);
   const tRef=useRef(null), cRef=useRef(null);
+  const gtStartRef=useRef(null), gtBaseRef=useRef(0);
+  const coolStartRef=useRef(null), coolDurRef=useRef(0);
+  const stratEndRef=useRef(null);
+  const [coolTrigger,setCoolTrigger]=useState(0);
 
   const [touchDrag,setTouchDrag]=useState(null);
   const ghostRef=useRef(null);
@@ -345,6 +349,9 @@ function App(){
     const dealSlots=[0,1,2,3, 5,6,7,8, 10,11,12,13];
     for(let i=0;i<12;i++){nb[dealSlots[i]]=bc[i];}
     setBoard(nb);setDeck(rm);setPhase("strategy");setStrat(STRAT_DUR);setGt(0);
+    gtStartRef.current=null;gtBaseRef.current=0;
+    coolStartRef.current=null;coolDurRef.current=0;
+    stratEndRef.current=Date.now()+STRAT_DUR*1000;
     setDrawn(null);setCool(0);setDsLv(1);setSel(null);setZDone(false);setShowLb(false);setHlSet(new Set());
     setBlinkIdx(null);setBlinkVis(true);setDrawPend(false);setNeedsDiscard(true);setTouchDrag(null);
     setDiscardTarget(null);setPerfectZ(false);
@@ -382,17 +389,34 @@ function App(){
     }
   },[board,phase]);
 
-  // Strategy timer — always transition to active at 0, regardless of discard state
+  // Strategy timer — wall-clock based, always transition to active at 0
   useEffect(()=>{
     if(phase!=="strategy")return;
     if(strat<=0){setPhase("active");return;}
-    const t=setTimeout(()=>setStrat(s=>s-1),1000);
-    return()=>clearTimeout(t);
+    const iv=setInterval(()=>{
+      const remaining=Math.ceil((stratEndRef.current-Date.now())/1000);
+      setStrat(remaining<=0?0:remaining);
+    },100);
+    return()=>clearInterval(iv);
   },[phase,strat]);
 
   useEffect(()=>{if(!needsDiscard&&blinkIdx===null)return;const iv=setInterval(()=>setBlinkVis(v=>!v),400);return()=>clearInterval(iv);},[needsDiscard,blinkIdx]);
-  useEffect(()=>{if(phase!=="active")return;tRef.current=setInterval(()=>setGt(t=>t+10),10);return()=>clearInterval(tRef.current);},[phase]);
-  useEffect(()=>{if(cool<=0)return;cRef.current=setInterval(()=>{setCool(c=>{if(c<=20){clearInterval(cRef.current);return 0;}return c-20;});},20);return()=>clearInterval(cRef.current);},[cool]);
+  // Game timer — wall-clock based
+  useEffect(()=>{
+    if(phase!=="active")return;
+    if(!gtStartRef.current){gtStartRef.current=Date.now();gtBaseRef.current=gt;}
+    tRef.current=setInterval(()=>{setGt(gtBaseRef.current+(Date.now()-gtStartRef.current));},16);
+    return()=>clearInterval(tRef.current);
+  },[phase]);
+  // Cooldown — wall-clock based, triggered by coolTrigger
+  useEffect(()=>{if(!coolTrigger||!coolStartRef.current)return;
+    if(cRef.current)clearInterval(cRef.current);
+    cRef.current=setInterval(()=>{
+      const rem=coolDurRef.current-(Date.now()-coolStartRef.current);
+      if(rem<=0){clearInterval(cRef.current);cRef.current=null;setCool(0);}else setCool(rem);
+    },16);
+    return()=>{if(cRef.current){clearInterval(cRef.current);cRef.current=null;}};
+  },[coolTrigger]);
   useEffect(()=>{if(drawPend&&cool<=0&&deck.length>0){const[top,...rest]=deck;setDrawn(top);setDeck(rest);setDrawPend(false);}},[drawPend,cool,deck]);
 
   const dsI=DS.find(d=>d.l===dsLv);
@@ -406,7 +430,7 @@ function App(){
   const handleDraw=useCallback(()=>{
     if(needsDiscard||phase!=="active"||cool>0||deck.length===0||drawPend||blinkIdx!==null)return;
     if(drawn){setDeck(d=>[...d,drawn]);setDrawn(null);}
-    setDrawPend(true);setCool(curCd*1000);
+    setDrawPend(true);coolStartRef.current=Date.now();coolDurRef.current=curCd*1000;setCool(curCd*1000);setCoolTrigger(t=>t+1);
   },[phase,drawn,cool,deck,curCd,drawPend,blinkIdx,needsDiscard]);
 
   // Discard confirmation handlers
@@ -554,7 +578,7 @@ function App(){
     e("div",{style:{padding:"6px 10px 0",display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}},
       e("div",{onClick:()=>setScreen("menu"),style:{width:28,height:28,borderRadius:8,background:th.panel,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",fontSize:11,color:th.muted,border:`1px solid ${th.border}`}},"\u2715"),
       e("div",{style:{textAlign:"center"}},
-        e("div",{style:{fontSize:isComplete?13:11,fontWeight:isComplete?900:700,letterSpacing:5,color:isComplete?(perfectZ?th.accent:th.success):th.text,textTransform:"uppercase",transition:"all 0.3s"}},isComplete?(perfectZ?"PERFECT ZENDUJA!":"ZENDUJA!"):"ZENDUJA")
+        e("div",{style:{fontSize:isComplete?13:11,fontWeight:isComplete?900:700,letterSpacing:5,color:isComplete?th.success:th.text,textTransform:"uppercase",transition:"all 0.3s"}},isComplete?"ZENDUJA!":"ZENDUJA")
       ),
       e("div",{onClick:()=>setDark(d=>!d),style:{width:28,height:28,borderRadius:8,background:th.panel,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",fontSize:13,border:`1px solid ${th.border}`}},dark?"\uD83C\uDF19":"\u2600\uFE0F")
     ),
@@ -654,8 +678,7 @@ function App(){
     // ── Bottom area ──
     isComplete
       ? e("div",{style:{padding:"8px 16px 12px",background:th.panel,borderTop:`2px solid ${th.success}`,textAlign:"center",display:"flex",flexDirection:"column",alignItems:"center",gap:4,flexShrink:0}},
-          perfectZ&&e("div",{style:{fontSize:9,fontWeight:800,letterSpacing:3,color:th.accent,textTransform:"uppercase"}},"All 12 Cards in Sets!"),
-          e("div",{style:{fontSize:12,fontWeight:800,letterSpacing:4,color:th.success,textTransform:"uppercase"}},perfectZ?"PERFECT ZENDUJA!":"ZENDUJA!"),
+          e("div",{style:{fontSize:12,fontWeight:800,letterSpacing:4,color:th.success,textTransform:"uppercase"}},"ZENDUJA!"),
           e("div",{style:{fontSize:26,fontFamily:"'Courier New',monospace",fontWeight:300,color:th.success,letterSpacing:3}},fmt(gt)),
           e("div",{style:{fontSize:9,color:th.faint}},`Seed ${seed}`),
           // Post-game stats
